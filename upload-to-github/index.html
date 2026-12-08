@@ -1,0 +1,664 @@
+<!doctype html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Coastal Clear Knock</title>
+<meta name="theme-color" content="#002858">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CC Knock">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icons/favicon.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root {
+  --bg: #f3f5f6; --panel: #ffffff; --fg: #17212b; --muted: #5d6b78; --line: #d9e0e5; --accent: #1f6fb2; --brand: #002858;
+  --house-edge: #55606b;
+  --s-nothome: #8b95a1; --s-no: #d0453f; --s-cold: #3d8bd4; --s-warm: #ef9a1e; --s-booked: #24a167; --s-customer: #7a55d3;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #11171c; --panel: #1a222a; --fg: #e8eef2; --muted: #98a6b2; --line: #2c3742; --accent: #5aa8ec;
+  --house-edge: #b8c2cc;
+  --s-nothome: #9aa4b0; --s-no: #ef6460; --s-cold: #5aa2e8; --s-warm: #f5ac3c; --s-booked: #3cbf80; --s-customer: #9a7cf0;
+  color-scheme: dark; }
+  .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.6); }
+}
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 14px/1.4 var(--font-body); overflow: hidden; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.logo-tile { width: 36px; height: 36px; flex: none; border-radius: 9px; background: var(--brand); display: grid; place-items: center; }
+.logo-tile svg { width: 26px; height: 26px; }
+
+/* login + name screens */
+.screen { position: fixed; inset: 0; z-index: 3000; background: var(--bg); display: grid; place-items: center; overflow-y: auto;
+  padding: max(24px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(24px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.card { width: 100%; max-width: 380px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+.card .brand { display: flex; align-items: center; gap: 10px; }
+.card h1 { margin: 0; font-family: var(--font-display); font-size: 1.3rem; }
+.card p { margin: 0; color: var(--muted); }
+.card .err { color: var(--s-no); font-size: 0.9rem; }
+.card .ok { color: var(--s-booked); font-size: 0.9rem; }
+.linkbtn { border: 0; background: none; color: var(--accent); padding: 0; text-align: left; text-decoration: underline; }
+
+.app { height: 100%; display: flex; flex-direction: column; }
+header { display: flex; flex-direction: column; gap: 8px; background: var(--panel); border-bottom: 1px solid var(--line);
+  padding-top: calc(10px + env(safe-area-inset-top, 0px)); padding-bottom: 10px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  position: relative; z-index: 1200; }
+.toprow { display: flex; align-items: center; gap: 10px; }
+h1.title { font-family: var(--font-display); font-size: 1.15rem; margin: 0; letter-spacing: -0.01em; white-space: nowrap; }
+.stats { display: flex; gap: 12px; font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+.stats b { color: var(--fg); font-weight: 600; }
+@media (max-width: 420px) { h1.title { font-size: 1rem; } .stats { gap: 8px; font-size: 0.75rem; } }
+.searchrow { display: flex; gap: 8px; position: relative; }
+#search { flex: 1; min-width: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 8px 12px; font-weight: 500; white-space: nowrap; }
+.btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+.btn.danger { color: var(--s-no); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.results { position: absolute; top: calc(100% + 6px); left: 0; right: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; max-height: 50vh; overflow-y: auto; box-shadow: 0 10px 30px rgba(0,0,0,.18); }
+.results button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.results small { color: var(--muted); }
+.banner { font-size: 0.8rem; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--s-warm) 18%, var(--panel)); }
+
+.mapwrap { position: relative; flex: 1; min-height: 0; }
+#map { position: absolute; inset: 0; background: var(--bg); }
+.float { position: absolute; z-index: 1000; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+.float.tr { top: 10px; right: max(10px, env(safe-area-inset-right, 0px)); }
+.float .btn { box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+.btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.drawbar { position: absolute; z-index: 1000; left: 50%; transform: translateX(-50%); top: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px; display: flex; gap: 6px; align-items: center; box-shadow: 0 4px 14px rgba(0,0,0,.2); max-width: calc(100% - 24px); flex-wrap: wrap; justify-content: center; }
+.drawbar span { font-size: 0.85rem; color: var(--muted); padding: 0 4px; }
+
+.modes { background: var(--panel); border-top: 1px solid var(--line); display: flex; gap: 6px; overflow-x: auto; align-items: center;
+  padding-top: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); scrollbar-width: none; }
+.modes::-webkit-scrollbar { display: none; }
+.modes .lbl { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); white-space: nowrap; padding-right: 2px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 7px 12px; font-size: 0.85rem; white-space: nowrap; font-weight: 500; }
+.chip .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.chip[aria-pressed="true"] { border-color: var(--fg); background: var(--panel); box-shadow: inset 0 0 0 1px var(--fg); }
+
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1500; background: var(--panel); border-top: 1px solid var(--line);
+  border-radius: 16px 16px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,.2); max-height: 75vh; overflow-y: auto;
+  padding-top: 14px; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.sheet-inner { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.sheet h2 { font-family: var(--font-display); font-size: 1.2rem; margin: 0; text-wrap: balance; }
+.sub { color: var(--muted); font-size: 0.85rem; }
+.sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.close { border: 0; background: var(--bg); border-radius: 50%; width: 34px; height: 34px; font-size: 1.1rem; flex: none; }
+.statusgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.statusgrid button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); font-size: 0.85rem; font-weight: 500; }
+.statusgrid button .dot { width: 14px; height: 14px; border-radius: 50%; }
+.statusgrid button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--fg); background: var(--panel); }
+label.f { display: flex; flex-direction: column; gap: 6px; font-size: 0.8rem; color: var(--muted); }
+textarea, input[type=text], input[type=email], input[type=password] { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); font-size: 16px; }
+textarea { min-height: 76px; resize: vertical; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.row .grow { flex: 1; }
+.history { font-size: 0.8rem; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+.history div { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pill { display: inline-flex; align-items: center; gap: 5px; font-size: 0.75rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); white-space: nowrap; }
+.pill .dot { width: 8px; height: 8px; border-radius: 50%; }
+.leadlist { display: flex; flex-direction: column; }
+.lead { display: flex; gap: 10px; align-items: flex-start; text-align: left; width: 100%; border: 0; border-bottom: 1px solid var(--line); background: none; padding: 10px 0; }
+.lead .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lead .addr { font-weight: 600; }
+.lead .note { color: var(--muted); font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lead .right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.lead .when { color: var(--muted); font-size: 0.75rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.empty { color: var(--muted); font-size: 0.9rem; padding: 16px 0; }
+.filters { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(80px + env(safe-area-inset-bottom, 0px)); z-index: 2000; background: var(--fg); color: var(--bg); padding: 8px 14px; border-radius: 999px; font-size: 0.85rem; pointer-events: none; max-width: calc(100% - 32px); text-align: center; }
+.me-dot { width: 18px; height: 18px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25), 0 1px 6px rgba(0,0,0,.35); }
+.leaflet-container { font-family: var(--font-body); }
+.leaflet-bar a { width: 40px !important; height: 40px !important; line-height: 40px !important; font-size: 20px !important; background: var(--panel) !important; color: var(--fg) !important; }
+.leaflet-control-attribution { background: color-mix(in srgb, var(--panel) 85%, transparent) !important; color: var(--muted) !important; }
+.leaflet-control-attribution a { color: var(--muted) !important; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="house" viewBox="560 559 812 812">
+    <path fill="#fff" d="M965 600 L1352 940 L1311 986 L965 680 L620 986 L580 940 Z"/>
+    <path fill="#fff" d="M694 650 L792 650 L791 708 L694 795 Z"/>
+    <path fill="#fff" d="M694 971 L965 732 L1237 971 L1237 1314 Q1237 1330 1221 1330 L1051 1330 L1051 1180 Q1051 1164 1035 1164 L896 1164 Q880 1164 880 1180 L880 1330 L710 1330 Q694 1330 694 1314 Z"/>
+  </symbol>
+</svg>
+
+<!-- Setup needed -->
+<div class="screen" id="setupScreen" hidden>
+  <div class="card">
+    <div class="brand"><span class="logo-tile"><svg><use href="#house"/></svg></span><h1>Coastal Clear Knock</h1></div>
+    <p>This site isn't connected to its database yet. Add the Firebase settings to <code>firebase-config.js</code> and reload.</p>
+  </div>
+</div>
+
+<!-- Login -->
+<div class="screen" id="loginScreen" hidden>
+  <form class="card" id="loginForm" novalidate>
+    <div class="brand"><span class="logo-tile"><svg><use href="#house"/></svg></span><h1>Coastal Clear Knock</h1></div>
+    <p>Sign in with the email you were added with.</p>
+    <label class="f">Email<input type="email" id="loginEmail" autocomplete="username" required></label>
+    <label class="f">Password<input type="password" id="loginPass" autocomplete="current-password" required></label>
+    <div class="err" id="loginErr" hidden></div>
+    <div class="ok" id="loginOk" hidden></div>
+    <button class="btn primary" type="submit" id="loginBtn">Sign in</button>
+    <button class="linkbtn" type="button" id="resetBtn">First time, or forgot your password? Email me a link to set one</button>
+  </form>
+</div>
+
+<!-- Name -->
+<div class="screen" id="nameScreen" hidden>
+  <form class="card" id="nameForm" novalidate>
+    <div class="brand"><span class="logo-tile"><svg><use href="#house"/></svg></span><h1>What's your name?</h1></div>
+    <p>Your teammates see it next to the houses you mark.</p>
+    <label class="f">First name<input type="text" id="nameInput" autocomplete="given-name" maxlength="40" required></label>
+    <div class="err" id="nameErr" hidden></div>
+    <button class="btn primary" type="submit">Continue</button>
+  </form>
+</div>
+
+<div class="app" id="app" hidden>
+  <header>
+    <div class="toprow">
+      <span class="logo-tile" aria-hidden="true"><svg><use href="#house"/></svg></span>
+      <h1 class="title">Coastal Clear Knock</h1>
+      <div class="stats" id="stats" aria-live="polite"></div>
+    </div>
+    <div class="searchrow">
+      <input id="search" type="search" placeholder="Find an address or street" autocomplete="off" aria-label="Find an address or street">
+      <button class="btn" id="leadsBtn" type="button">Leads</button>
+      <button class="btn" id="menuBtn" type="button" aria-label="Menu">Menu</button>
+      <div class="results" id="results" hidden></div>
+    </div>
+    <div class="banner" id="banner" hidden></div>
+  </header>
+  <div class="mapwrap">
+    <div id="map" role="application" aria-label="Map of houses in Silverdale and Millwater"></div>
+    <div class="float tr" id="floatBtns">
+      <button class="btn" id="locBtn" type="button">My location</button>
+      <button class="btn" id="drawBtn" type="button">Draw area</button>
+    </div>
+    <div class="drawbar" id="drawbar" hidden>
+      <span id="drawHint">Tap the map to outline an area</span>
+      <button class="btn" id="drawUndo" type="button">Undo</button>
+      <button class="btn" id="drawCancel" type="button">Cancel</button>
+      <button class="btn primary" id="drawDone" type="button">Finish</button>
+    </div>
+  </div>
+  <nav class="modes" id="modes" aria-label="What a tap on a house does"><span class="lbl">Tap marks</span></nav>
+</div>
+
+<div class="sheet" id="sheet" hidden role="dialog"><div class="sheet-inner" id="sheetInner"></div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script>
+(function () {
+  "use strict";
+  var STATUSES = [
+    { k: "nothome", label: "Not home", short: "Not home" },
+    { k: "no", label: "Not interested", short: "No" },
+    { k: "cold", label: "Cold lead", short: "Cold" },
+    { k: "warm", label: "Warm lead", short: "Warm" },
+    { k: "booked", label: "Booked", short: "Booked" },
+    { k: "customer", label: "Customer", short: "Customer" }
+  ];
+  var AREA_STATUSES = [{ k: "todo", label: "To do" }, { k: "progress", label: "In progress" }, { k: "done", label: "Done" }];
+  var HOME = [-36.6175, 174.6735];
+  var $ = function (id) { return document.getElementById(id); };
+  var colors = {};
+  function readColors() {
+    var cs = getComputedStyle(document.documentElement);
+    ["house-edge","accent","fg","s-nothome","s-no","s-cold","s-warm","s-booked","s-customer"].forEach(function (n) { colors[n] = cs.getPropertyValue("--" + n).trim(); });
+  }
+  readColors();
+  function statusColor(k) { return colors["s-" + k] || colors["house-edge"]; }
+  function statusInfo(k) { for (var i = 0; i < STATUSES.length; i++) if (STATUSES[i].k === k) return STATUSES[i]; return null; }
+  function areaColor(k) { return k === "done" ? colors["s-booked"] : k === "progress" ? colors["s-warm"] : colors.accent; }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function dot(color) { var d = el("span", "dot"); d.style.background = color; return d; }
+  function fmtDate(iso) {
+    if (!iso) return ""; var d = new Date(iso); if (isNaN(d)) return "";
+    var today = new Date(); var y = new Date(); y.setDate(today.getDate() - 1);
+    var t = d.toLocaleTimeString("en-NZ", { hour: "numeric", minute: "2-digit" });
+    if (d.toDateString() === today.toDateString()) return "Today " + t;
+    if (d.toDateString() === y.toDateString()) return "Yesterday " + t;
+    return d.toLocaleDateString("en-NZ", { day: "numeric", month: "short", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+  }
+  var toastTimer;
+  function toast(msg) { var t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; }, 2200); }
+  function banner(msg) { var b = $("banner"); if (msg) { b.textContent = msg; b.hidden = false; } else b.hidden = true; }
+  function show(id) { ["setupScreen","loginScreen","nameScreen","app"].forEach(function (s) { $(s).hidden = s !== id; }); }
+
+  // ---------- Firebase ----------
+  var cfg = window.FIREBASE_CONFIG || {};
+  if (!cfg.apiKey || /PASTE/.test(cfg.apiKey)) { show("setupScreen"); return; }
+  firebase.initializeApp(cfg);
+  var auth = firebase.auth();
+  var fs = firebase.firestore();
+  fs.enablePersistence({ synchronizeTabs: true }).catch(function () {});
+
+  var myId = null, myEmail = "", people = {}, started = false;
+  function whoName(id) { if (!id) return ""; if (id === myId) return "you"; return (people[id] && people[id].name) || "a teammate"; }
+
+  function authError(e) {
+    var c = e && e.code || "";
+    if (/invalid-credential|wrong-password|user-not-found|invalid-login/.test(c)) return "That email and password don't match. Check them, or use the link below to set a new password.";
+    if (/invalid-email/.test(c)) return "That doesn't look like an email address.";
+    if (/too-many-requests/.test(c)) return "Too many tries. Wait a few minutes, or set a new password with the link below.";
+    if (/network/.test(c)) return "No connection. Check your signal and try again.";
+    if (/user-disabled/.test(c)) return "This login has been turned off. Ask whoever added you.";
+    return "Couldn't sign in. Try again.";
+  }
+  $("loginForm").addEventListener("submit", function (e) {
+    e.preventDefault(); $("loginErr").hidden = true; $("loginOk").hidden = true;
+    var em = $("loginEmail").value.trim(), pw = $("loginPass").value;
+    if (!em || !pw) { $("loginErr").textContent = "Enter your email and password."; $("loginErr").hidden = false; return; }
+    $("loginBtn").disabled = true;
+    auth.signInWithEmailAndPassword(em, pw).catch(function (err) { $("loginErr").textContent = authError(err); $("loginErr").hidden = false; }).finally(function () { $("loginBtn").disabled = false; });
+  });
+  $("resetBtn").onclick = function () {
+    $("loginErr").hidden = true; $("loginOk").hidden = true;
+    var em = $("loginEmail").value.trim();
+    if (!em) { $("loginErr").textContent = "Type your email above first, then tap the link again."; $("loginErr").hidden = false; return; }
+    auth.sendPasswordResetEmail(em).then(function () {
+      $("loginOk").textContent = "If that email has been added, a link to set your password is on its way. Check your junk folder too."; $("loginOk").hidden = false;
+    }).catch(function (err) { $("loginErr").textContent = /invalid-email/.test(err.code) ? "That doesn't look like an email address." : "Couldn't send the email. Try again."; $("loginErr").hidden = false; });
+  };
+  $("nameForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var n = $("nameInput").value.trim();
+    if (!n) { $("nameErr").textContent = "Enter your name."; $("nameErr").hidden = false; return; }
+    fs.collection("people").doc(myId).set({ name: n, email: myEmail }, { merge: true });
+    people[myId] = { name: n }; show("app"); startApp();
+  });
+
+  auth.onAuthStateChanged(function (u) {
+    if (!u) { myId = null; show("loginScreen"); return; }
+    myId = u.uid; myEmail = u.email || "";
+    fs.collection("people").doc(myId).get().then(function (d) {
+      if (d.exists && d.data().name) { people[myId] = d.data(); show("app"); startApp(); }
+      else { show("nameScreen"); setTimeout(function () { $("nameInput").focus(); }, 50); }
+    }).catch(function () { show("app"); startApp(); });
+  });
+
+  // ---------- state ----------
+  var marks = {}, areas = {}, houses = [], houseById = {}, houseLayers = {}, mode = "details";
+  var map, renderer, areaGroup, houseGroup, drawLayer, highlight = null;
+
+  function startApp() {
+    if (started) { setTimeout(function () { map.invalidateSize(); }, 50); return; }
+    started = true;
+    renderer = L.canvas({ padding: 0.4, tolerance: 6 });
+    map = L.map("map", { zoomControl: false, renderer: renderer, minZoom: 12, maxZoom: 20, preferCanvas: true }).setView(HOME, 16);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxNativeZoom: 19, maxZoom: 20, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' }).addTo(map);
+    map.attributionControl.setPrefix(false);
+    L.control.zoom({ position: "bottomright" }).addTo(map);
+    areaGroup = L.layerGroup().addTo(map); houseGroup = L.layerGroup().addTo(map); drawLayer = L.layerGroup().addTo(map);
+    map.on("click", function (e) { if (mode === "draw") addDrawPoint(e.latlng); else if (!$("sheet").hidden && openKind !== "leads" && openKind !== "menu") closeSheet(); });
+    map.on("dragstart", function () { if (following) { following = false; syncLoc(); } });
+    buildModes(); renderStats();
+    banner("Loading the map…");
+    fetch("area.json").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (data) {
+      var longest = {};
+      data.streets.forEach(function (s) {
+        if (!s.n) return;
+        var len = 0; for (var i = 1; i < s.g.length; i++) len += Math.hypot(s.g[i][0] - s.g[i-1][0], s.g[i][1] - s.g[i-1][1]);
+        if (!longest[s.n] || longest[s.n].len < len) longest[s.n] = { len: len, g: s.g, mid: s.g[Math.floor(s.g.length / 2)] };
+      });
+      streetMid = longest; streetNames = Object.keys(longest).sort();
+      houses = data.houses;
+      houses.forEach(function (h) {
+        houseById[h.id] = h;
+        var p = L.polygon(h.g, houseStyle(h.id));
+        p.on("click", function (e) { L.DomEvent.stop(e); onHouseTap(h.id, e.latlng); });
+        houseLayers[h.id] = p; houseGroup.addLayer(p);
+      });
+      banner(navigator.onLine === false ? offlineMsg : "");
+      subscribe();
+    }).catch(function () { banner("The map data didn't load. Check your signal and reload the page."); });
+  }
+
+  var streetMid = {}, streetNames = [];
+  function houseStyle(id) {
+    var m = marks[id];
+    if (m && m.s) return { color: statusColor(m.s), weight: 1.5, fillColor: statusColor(m.s), fillOpacity: 0.75, opacity: 1 };
+    return { color: colors["house-edge"], weight: 0.8, fillColor: colors["house-edge"], fillOpacity: 0.08, opacity: 0.55 };
+  }
+  function restyleHouse(id) { var l = houseLayers[id]; if (l) l.setStyle(houseStyle(id)); if (highlight && highlight.id === id) highlightHouse(id); }
+  function highlightHouse(id) {
+    if (highlight) { map.removeLayer(highlight.layer); highlight = null; }
+    var h = houseById[id]; if (!h) return;
+    highlight = { id: id, layer: L.polygon(h.g, { color: colors.fg, weight: 3, fill: false, interactive: false, renderer: renderer }).addTo(map) };
+  }
+
+  // ---------- sync ----------
+  var offlineMsg = "You're offline. Marks you make now will save when you have signal again.";
+  window.addEventListener("offline", function () { banner(offlineMsg); });
+  window.addEventListener("online", function () { if ($("banner").textContent === offlineMsg) banner(""); });
+  var subscribed = false;
+  function subscribe() {
+    if (subscribed) return; subscribed = true;
+    fs.collection("houses").onSnapshot(function (snap) {
+      snap.docChanges().forEach(function (c) { if (c.type === "removed") delete marks[c.doc.id]; else marks[c.doc.id] = c.doc.data(); restyleHouse(c.doc.id); });
+      renderStats(); refreshOpenSheet();
+    }, function () { banner("Marks stopped syncing. Reload the page to reconnect."); });
+    fs.collection("areas").onSnapshot(function (snap) {
+      snap.docChanges().forEach(function (c) { if (c.type === "removed") delete areas[c.doc.id]; else areas[c.doc.id] = c.doc.data(); });
+      renderAreas();
+    }, function () {});
+    fs.collection("people").onSnapshot(function (snap) {
+      snap.docChanges().forEach(function (c) { if (c.type === "removed") delete people[c.doc.id]; else people[c.doc.id] = c.doc.data(); });
+      refreshOpenSheet();
+    }, function () {});
+  }
+  function saveHouse(id, rec) {
+    if (rec) marks[id] = rec; else delete marks[id];
+    restyleHouse(id); renderStats();
+    var ref = fs.collection("houses").doc(id);
+    (rec ? ref.set(rec) : ref.delete()).catch(function () { toast("Couldn't save that. Try again."); });
+  }
+  function saveArea(id, rec) {
+    if (rec) { rec.by = myId; areas[id] = rec; } else delete areas[id];
+    renderAreas();
+    var ref = fs.collection("areas").doc(id);
+    (rec ? ref.set(rec) : ref.delete()).catch(function () { toast("Couldn't save the area. Try again."); });
+  }
+
+  // ---------- houses ----------
+  function setStatus(id, s) {
+    var h = houseById[id], old = marks[id] || {}, now = new Date().toISOString();
+    var hist = (old.h || []).slice(-19);
+    if (s) hist.push({ s: s, t: now, by: myId });
+    var rec = { s: s || "", n: old.n || "", ph: old.ph || "", t: now, h: hist, a: (h && h.a) || old.a || "", by: myId };
+    if (!s && !rec.n && !rec.ph) { saveHouse(id, null); return; }
+    saveHouse(id, rec);
+  }
+  function onHouseTap(id, latlng) {
+    if (mode === "draw") { addDrawPoint(latlng); return; }
+    if (mode === "details") { openHouse(id); return; }
+    var cur = marks[id];
+    if (cur && cur.s === mode) { openHouse(id); return; }
+    setStatus(id, mode);
+    var h = houseById[id]; toast((h && h.a ? h.a : "House") + ": " + statusInfo(mode).label);
+  }
+  function nearestStreet(h) {
+    var c = h.g[0], best = null, bd = 1e9;
+    Object.keys(streetMid).forEach(function (n) { var m = streetMid[n].mid; var d = (m[0]-c[0])*(m[0]-c[0]) + (m[1]-c[1])*(m[1]-c[1]); if (d < bd) { bd = d; best = n; } });
+    return best;
+  }
+  function houseTitle(id) {
+    var h = houseById[id], m = marks[id];
+    if (h && h.a) return h.a; if (m && m.a) return m.a;
+    var st = h ? nearestStreet(h) : null; return st ? "House near " + st : "House";
+  }
+
+  var openKind = null, openId = null;
+  function closeSheet() { $("sheet").hidden = true; openKind = openId = null; if (highlight) { map.removeLayer(highlight.layer); highlight = null; } }
+  function refreshOpenSheet() {
+    var a = document.activeElement; if (a && a.closest && a.closest("#sheet") && /INPUT|TEXTAREA/.test(a.tagName)) return;
+    if (openKind === "house") openHouse(openId, true); else if (openKind === "leads") openLeads(true);
+  }
+  function sheetHead(title, sub) {
+    var head = el("div", "sheet-head"), left = el("div");
+    left.appendChild(el("h2", null, title)); if (sub) left.appendChild(el("div", "sub", sub));
+    var x = el("button", "close", "×"); x.type = "button"; x.setAttribute("aria-label", "Close"); x.onclick = closeSheet;
+    head.appendChild(left); head.appendChild(x); return head;
+  }
+  function openHouse(id, keepView) {
+    var inner = $("sheetInner"); inner.textContent = ""; openKind = "house"; openId = id;
+    var m = marks[id] || {};
+    var sub = m.t ? "Last updated " + fmtDate(m.t) + (m.h && m.h.length ? " · knocked " + m.h.length + (m.h.length === 1 ? " time" : " times") : "") + (m.by ? " · by " + whoName(m.by) : "") : "Not knocked yet";
+    inner.appendChild(sheetHead(houseTitle(id), sub));
+    var grid = el("div", "statusgrid");
+    STATUSES.forEach(function (s) {
+      var b = el("button"); b.type = "button"; b.appendChild(dot(statusColor(s.k))); b.appendChild(el("span", null, s.label));
+      b.setAttribute("aria-pressed", m.s === s.k ? "true" : "false");
+      b.onclick = function () { setStatus(id, m.s === s.k ? "" : s.k); openHouse(id, true); };
+      grid.appendChild(b);
+    });
+    inner.appendChild(grid);
+    var nl = el("label", "f"); nl.appendChild(el("span", null, "Notes"));
+    var ta = el("textarea"); ta.id = "noteInput"; ta.placeholder = "e.g. Come back Saturday. Two-storey, has a conservatory. Quoted $85."; ta.value = m.n || "";
+    nl.appendChild(ta); inner.appendChild(nl);
+    var pl = el("label", "f"); pl.appendChild(el("span", null, "Name or phone (optional)"));
+    var ph = el("input"); ph.type = "text"; ph.id = "phoneInput"; ph.value = m.ph || ""; ph.placeholder = "e.g. Sarah 021 555 0142";
+    pl.appendChild(ph); inner.appendChild(pl);
+    var row = el("div", "row");
+    var save = el("button", "btn primary grow", "Save notes"); save.type = "button";
+    save.onclick = function () {
+      var cur = marks[id] || { s: "", h: [], a: (houseById[id] && houseById[id].a) || "" };
+      var rec = Object.assign({}, cur, { n: ta.value.trim(), ph: ph.value.trim(), t: new Date().toISOString(), by: myId });
+      if (!rec.s && !rec.n && !rec.ph) saveHouse(id, null); else saveHouse(id, rec);
+      ta.blur(); ph.blur(); toast("Notes saved"); openHouse(id, true);
+    };
+    row.appendChild(save);
+    if (marks[id]) {
+      var clr = el("button", "btn danger", "Clear house"); clr.type = "button"; var armed = false;
+      clr.onclick = function () { if (!armed) { armed = true; clr.textContent = "Tap again to clear"; return; } saveHouse(id, null); toast("Cleared"); openHouse(id, true); };
+      row.appendChild(clr);
+    }
+    inner.appendChild(row);
+    if (m.h && m.h.length) {
+      var hist = el("div", "history"); hist.appendChild(el("strong", null, "History"));
+      m.h.slice().reverse().forEach(function (e) {
+        var r = el("div"), p = el("span", "pill"); p.appendChild(dot(statusColor(e.s))); p.appendChild(el("span", null, (statusInfo(e.s) || {}).short || e.s));
+        r.appendChild(p); r.appendChild(el("span", null, fmtDate(e.t))); if (e.by) r.appendChild(el("span", null, "by " + whoName(e.by))); hist.appendChild(r);
+      });
+      inner.appendChild(hist);
+    }
+    $("sheet").hidden = false; highlightHouse(id);
+    if (!keepView) { var h = houseById[id]; if (h) { var c = L.polygon(h.g).getBounds().getCenter(); if (!map.getBounds().pad(-0.25).contains(c)) map.panTo(c); } }
+  }
+
+  // ---------- leads ----------
+  var leadFilter = "warm", leadMine = false;
+  function openLeads() {
+    var inner = $("sheetInner"); inner.textContent = ""; openKind = "leads"; openId = null;
+    if (highlight) { map.removeLayer(highlight.layer); highlight = null; }
+    inner.appendChild(sheetHead("Leads", "Everything the team has marked, newest first"));
+    function mineOk(id) { return !leadMine || marks[id].by === myId; }
+    var who = el("div", "filters");
+    [[false, "Everyone"], [true, "Only mine"]].forEach(function (o) {
+      var c = el("button", "chip", o[1]); c.type = "button"; c.setAttribute("aria-pressed", leadMine === o[0] ? "true" : "false");
+      c.onclick = function () { leadMine = o[0]; openLeads(); }; who.appendChild(c);
+    });
+    inner.appendChild(who);
+    var f = el("div", "filters");
+    [{ k: "all", label: "All" }].concat(STATUSES).forEach(function (s) {
+      var c = el("button", "chip"); c.type = "button"; if (s.k !== "all") c.appendChild(dot(statusColor(s.k)));
+      var n = Object.keys(marks).filter(function (id) { return marks[id].s && (s.k === "all" || marks[id].s === s.k) && mineOk(id); }).length;
+      c.appendChild(el("span", null, (s.short || s.label) + " " + n));
+      c.setAttribute("aria-pressed", leadFilter === s.k ? "true" : "false");
+      c.onclick = function () { leadFilter = s.k; openLeads(); }; f.appendChild(c);
+    });
+    inner.appendChild(f);
+    var ids = Object.keys(marks).filter(function (id) { var m = marks[id]; return (m.s || m.n) && (leadFilter === "all" || m.s === leadFilter) && mineOk(id); })
+      .sort(function (a, b) { return (marks[b].t || "").localeCompare(marks[a].t || ""); });
+    var list = el("div", "leadlist");
+    if (!ids.length) list.appendChild(el("div", "empty", leadFilter === "all" ? "Nothing marked yet. Tap a house on the map to mark it." : "No houses marked " + ((statusInfo(leadFilter) || {}).label || "") + " yet."));
+    ids.slice(0, 300).forEach(function (id) {
+      var m = marks[id], b = el("button", "lead"); b.type = "button";
+      var main = el("div", "main"); main.appendChild(el("span", "addr", houseTitle(id)));
+      var extra = [m.ph, m.n].filter(Boolean).join(" · "); if (extra) main.appendChild(el("span", "note", extra));
+      var right = el("div", "right");
+      if (m.s) { var p = el("span", "pill"); p.appendChild(dot(statusColor(m.s))); p.appendChild(el("span", null, statusInfo(m.s).short)); right.appendChild(p); }
+      right.appendChild(el("span", "when", fmtDate(m.t) + (m.by ? " · " + whoName(m.by) : "")));
+      b.appendChild(main); b.appendChild(right);
+      b.onclick = function () { var h = houseById[id]; if (h) map.setView(L.polygon(h.g).getBounds().getCenter(), Math.max(map.getZoom(), 18)); openHouse(id, true); };
+      list.appendChild(b);
+    });
+    inner.appendChild(list); $("sheet").hidden = false;
+  }
+  $("leadsBtn").onclick = function () { if (openKind === "leads") closeSheet(); else openLeads(); };
+
+  // ---------- menu ----------
+  function openMenu() {
+    var inner = $("sheetInner"); inner.textContent = ""; openKind = "menu";
+    inner.appendChild(sheetHead("Menu", "Signed in as " + ((people[myId] && people[myId].name) || "you") + (myEmail ? " (" + myEmail + ")" : "")));
+    var nl = el("label", "f"); nl.appendChild(el("span", null, "Your name"));
+    var inp = el("input"); inp.type = "text"; inp.id = "menuName"; inp.maxLength = 40; inp.value = (people[myId] && people[myId].name) || ""; nl.appendChild(inp); inner.appendChild(nl);
+    var row = el("div", "row");
+    var sv = el("button", "btn primary grow", "Save name"); sv.type = "button";
+    sv.onclick = function () { var n = inp.value.trim(); if (!n) return; fs.collection("people").doc(myId).set({ name: n, email: myEmail }, { merge: true }); people[myId] = { name: n }; toast("Name saved"); };
+    var so = el("button", "btn danger", "Sign out"); so.type = "button";
+    so.onclick = function () { closeSheet(); auth.signOut(); };
+    row.appendChild(sv); row.appendChild(so); inner.appendChild(row);
+    inner.appendChild(el("div", "sub", "To add a teammate: in the Firebase console open Authentication → Users → Add user with their email and any temporary password. They then open this site, type their email, and tap the link to set their own password."));
+    $("sheet").hidden = false;
+  }
+  $("menuBtn").onclick = function () { if (openKind === "menu") closeSheet(); else openMenu(); };
+
+  // ---------- stats ----------
+  function renderStats() {
+    var c = { knocked: 0, today: 0, warm: 0, booked: 0 }, today = new Date().toDateString();
+    Object.keys(marks).forEach(function (id) { var m = marks[id]; if (!m.s) return; c.knocked++; if (m.t && new Date(m.t).toDateString() === today) c.today++; if (m.s === "warm") c.warm++; if (m.s === "booked") c.booked++; });
+    var s = $("stats"); s.textContent = "";
+    [["Today", c.today], ["Knocked", c.knocked], ["Warm", c.warm], ["Booked", c.booked]].forEach(function (p) { var sp = el("span", null, p[0] + " "); sp.appendChild(el("b", null, String(p[1]))); s.appendChild(sp); });
+  }
+
+  // ---------- modes ----------
+  function buildModes() {
+    var bar = $("modes");
+    [{ k: "details", label: "Open details" }].concat(STATUSES.map(function (s) { return { k: s.k, label: s.short }; })).forEach(function (s) {
+      var c = el("button", "chip"); c.type = "button"; c.dataset.k = s.k;
+      if (s.k !== "details") c.appendChild(dot(statusColor(s.k)));
+      c.appendChild(el("span", null, s.label)); c.onclick = function () { setMode(s.k); }; bar.appendChild(c);
+    });
+    syncModes();
+  }
+  function syncModes() { Array.prototype.forEach.call($("modes").querySelectorAll(".chip"), function (c) { c.setAttribute("aria-pressed", c.dataset.k === mode ? "true" : "false"); }); }
+  function setMode(k) { if (mode === "draw") cancelDraw(); mode = k; syncModes(); if (k !== "details") toast("Tapping a house marks it " + statusInfo(k).label); }
+
+  // ---------- areas ----------
+  function renderAreas() {
+    if (!areaGroup) return;
+    areaGroup.clearLayers();
+    Object.keys(areas).forEach(function (id) {
+      var a = areas[id]; if (!a.pts || a.pts.length < 3) return;
+      var col = areaColor(a.s);
+      var poly = L.polygon(a.pts, { color: col, weight: 2.5, dashArray: a.s === "done" ? null : "6 6", fillColor: col, fillOpacity: 0.1 });
+      poly.on("click", function (e) { L.DomEvent.stop(e); if (mode === "draw") { addDrawPoint(e.latlng); return; } openArea(id); });
+      areaGroup.addLayer(poly); poly.bringToBack();
+    });
+  }
+  function countInArea(poly) {
+    var n = 0, k = 0;
+    function inside(lat, lng) { var c = false; for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) { var yi = poly[i][0], xi = poly[i][1], yj = poly[j][0], xj = poly[j][1]; if (((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / (yj - yi) + xi)) c = !c; } return c; }
+    houses.forEach(function (h) { var p = h.g[0]; if (inside(p[0], p[1])) { n++; if (marks[h.id] && marks[h.id].s) k++; } });
+    return { total: n, knocked: k };
+  }
+  function openArea(id) {
+    var a = areas[id]; if (!a) return;
+    var inner = $("sheetInner"); inner.textContent = ""; openKind = "area"; openId = id;
+    if (highlight) { map.removeLayer(highlight.layer); highlight = null; }
+    var cnt = countInArea(a.pts);
+    inner.appendChild(sheetHead(a.name || "Area", cnt.knocked + " of " + cnt.total + " houses knocked" + (cnt.total ? " (" + Math.round(cnt.knocked / cnt.total * 100) + "%)" : "") + (a.by ? " · last changed by " + whoName(a.by) : "")));
+    var nl = el("label", "f"); nl.appendChild(el("span", null, "Area name"));
+    var inp = el("input"); inp.type = "text"; inp.id = "areaName"; inp.value = a.name || ""; nl.appendChild(inp); inner.appendChild(nl);
+    var g = el("div", "statusgrid");
+    AREA_STATUSES.forEach(function (s) {
+      var b = el("button"); b.type = "button"; b.appendChild(dot(areaColor(s.k))); b.appendChild(el("span", null, s.label));
+      b.setAttribute("aria-pressed", a.s === s.k ? "true" : "false");
+      b.onclick = function () { saveArea(id, Object.assign({}, areas[id], { name: inp.value.trim() || a.name, s: s.k, t: new Date().toISOString() })); openArea(id); };
+      g.appendChild(b);
+    });
+    inner.appendChild(g);
+    var row = el("div", "row");
+    var sv = el("button", "btn primary grow", "Save name"); sv.type = "button";
+    sv.onclick = function () { saveArea(id, Object.assign({}, areas[id], { name: inp.value.trim() || "Area", t: new Date().toISOString() })); toast("Area saved"); openArea(id); };
+    var del = el("button", "btn danger", "Delete area"); del.type = "button"; var armed = false;
+    del.onclick = function () { if (!armed) { armed = true; del.textContent = "Tap again to delete"; return; } saveArea(id, null); closeSheet(); toast("Area deleted"); };
+    row.appendChild(sv); row.appendChild(del); inner.appendChild(row);
+    $("sheet").hidden = false;
+  }
+  var drawPts = [], prevMode = "details";
+  function startDraw() { closeSheet(); prevMode = mode === "draw" ? "details" : mode; mode = "draw"; drawPts = []; $("drawbar").hidden = false; $("floatBtns").hidden = true; syncModes(); redrawDraft(); }
+  function cancelDraw() { drawPts = []; drawLayer.clearLayers(); $("drawbar").hidden = true; $("floatBtns").hidden = false; if (mode === "draw") { mode = prevMode; syncModes(); } }
+  function addDrawPoint(ll) { drawPts.push([+ll.lat.toFixed(6), +ll.lng.toFixed(6)]); redrawDraft(); }
+  function redrawDraft() {
+    drawLayer.clearLayers();
+    if (drawPts.length > 1) drawLayer.addLayer(L.polygon(drawPts, { color: colors.accent, weight: 2.5, dashArray: "4 6", fillOpacity: 0.12, interactive: false }));
+    drawPts.forEach(function (p) { drawLayer.addLayer(L.circleMarker(p, { radius: 6, color: colors.accent, fillColor: "#fff", fillOpacity: 1, weight: 2.5, interactive: false })); });
+    $("drawHint").textContent = drawPts.length < 3 ? "Tap the map to outline an area (" + drawPts.length + " of 3+ points)" : drawPts.length + " points. Finish when it's outlined.";
+    $("drawDone").disabled = drawPts.length < 3;
+  }
+  $("drawBtn").onclick = startDraw;
+  $("drawUndo").onclick = function () { drawPts.pop(); redrawDraft(); };
+  $("drawCancel").onclick = cancelDraw;
+  $("drawDone").onclick = function () {
+    if (drawPts.length < 3) return;
+    var id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    saveArea(id, { name: "Area " + (Object.keys(areas).length + 1), s: "todo", pts: drawPts.slice(), t: new Date().toISOString() });
+    cancelDraw(); openArea(id);
+  };
+
+  // ---------- GPS ----------
+  var watchId = null, following = false, meMarker = null, meCircle = null, firstFix = true;
+  function syncLoc() { $("locBtn").classList.toggle("on", watchId !== null && following); $("locBtn").textContent = watchId === null ? "My location" : following ? "Following you" : "Back to me"; }
+  $("locBtn").onclick = function () {
+    if (!navigator.geolocation) { toast("This browser can't share your location."); return; }
+    if (watchId !== null && !following) { following = true; if (meMarker) map.setView(meMarker.getLatLng(), Math.max(map.getZoom(), 18)); syncLoc(); return; }
+    if (watchId !== null && following) { navigator.geolocation.clearWatch(watchId); watchId = null; following = false; if (meMarker) { map.removeLayer(meMarker); map.removeLayer(meCircle); meMarker = meCircle = null; } syncLoc(); return; }
+    following = true; firstFix = true; toast("Finding you…");
+    watchId = navigator.geolocation.watchPosition(function (pos) {
+      var ll = [pos.coords.latitude, pos.coords.longitude];
+      if (!meMarker) {
+        meCircle = L.circle(ll, { radius: pos.coords.accuracy, color: "#1a73e8", weight: 1, fillOpacity: 0.12, interactive: false }).addTo(map);
+        meMarker = L.marker(ll, { icon: L.divIcon({ className: "", html: '<div class="me-dot"></div>', iconSize: [18, 18] }), interactive: false, keyboard: false }).addTo(map);
+      } else { meMarker.setLatLng(ll); meCircle.setLatLng(ll).setRadius(pos.coords.accuracy); }
+      if (following) map.setView(ll, firstFix ? 18 : map.getZoom(), { animate: !firstFix });
+      firstFix = false;
+    }, function (err) {
+      navigator.geolocation.clearWatch(watchId); watchId = null; following = false; syncLoc();
+      toast(err.code === 1 ? "Location is blocked. Allow it for this site in your phone's browser settings." : "Couldn't find your location. Try again outside.");
+    }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+    syncLoc();
+  };
+
+  // ---------- search ----------
+  var results = $("results");
+  $("search").addEventListener("input", function () {
+    var q = this.value.trim().toLowerCase(); results.textContent = "";
+    if (q.length < 2) { results.hidden = true; return; }
+    var out = [];
+    streetNames.forEach(function (n) { if (n.toLowerCase().indexOf(q) >= 0 && out.length < 8) out.push({ kind: "street", n: n }); });
+    for (var i = 0; i < houses.length && out.length < 40; i++) { var h = houses[i]; if (h.a && h.a.toLowerCase().indexOf(q) >= 0) out.push({ kind: "house", h: h }); }
+    function done() { results.hidden = true; $("search").value = ""; $("search").blur(); following = false; syncLoc(); }
+    if (!out.length) { var e = el("div", "empty", "No match. Try just the street name."); e.style.padding = "10px 14px"; results.appendChild(e); }
+    out.forEach(function (r) {
+      var b = el("button"); b.type = "button";
+      if (r.kind === "street") { b.appendChild(el("span", null, r.n + " ")); b.appendChild(el("small", null, "street")); b.onclick = function () { map.fitBounds(L.polyline(streetMid[r.n].g).getBounds(), { maxZoom: 18, padding: [30, 30] }); done(); }; }
+      else { var m = marks[r.h.id]; b.appendChild(el("span", null, r.h.a + " ")); if (m && m.s) b.appendChild(el("small", null, statusInfo(m.s).short)); b.onclick = function () { map.setView(L.polygon(r.h.g).getBounds().getCenter(), 19); done(); openHouse(r.h.id, true); }; }
+      results.appendChild(b);
+    });
+    results.hidden = false;
+  });
+  document.addEventListener("click", function (e) { if (!e.target.closest(".searchrow")) results.hidden = true; });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") { results.hidden = true; if (mode === "draw") cancelDraw(); else closeSheet(); } });
+  try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () { readColors(); Object.keys(houseLayers).forEach(restyleHouse); renderAreas(); }); } catch (e) {}
+})();
+</script>
+</body>
+</html>
